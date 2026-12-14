@@ -6,14 +6,17 @@ IMAGE_FIELD = 'image'
 MD5_HASH = 'md5_hash'
 DATASET_DIR = 'datasets'
 MORPHOSPECIES_MAP = 'morphospecies_map.csv'
+SPECIES_COL = 'specimen__classification__gbif_species'
+GENUS_COL = 'specimen__classification__gbif_genus'
 
 DF_COLS = [
     MORPHOS_NAME,
     MORPHOS_ID,
-    'specimen__classification__gbif_canonical_name',
     'specimen_id',
     IMAGE_FIELD,
     MD5_HASH,
+    SPECIES_COL,
+    GENUS_COL
 ]
 
 
@@ -27,54 +30,82 @@ def get_supplemental_images_df():
     Supplemental images to use if not enough in get_reviewed_images_df
     """
     extra_df = pd.read_csv('dataset_generation/gbif_training_selections.csv')
-    return pd.DataFrame(extra_df)[DF_COLS]
+    extra_df[MORPHOS_NAME] = extra_df['gbif_canonical_name']
+    extra_df[MORPHOS_ID] = extra_df['morphos_id']
+    return extra_df.reindex(columns=DF_COLS)
 
 
-def get_dataset(minimum_images, use_supplemental=False):
-    images_df = get_reviewed_images_df()
-
-    # determine the maximum images per class, and which get supplemental images to get closer to that maximum
-    df_counts = images_df[MORPHOS_NAME].value_counts()
-    max_imgs_perclass = df_counts.max()
-
+def get_dataset(minimum_images, max_imgs_perclass=200, use_supplemental=False):
     if max_imgs_perclass < minimum_images:
-        print(f"Exiting: The highest category count ({max_imgs_perclass}) is less than the required minimum of {minimum_images}.")
-        return
+        raise ValueError(
+            f"max_imgs_perclass ({max_imgs_perclass}) cannot be less than minimum_images ({minimum_images})."
+        )
+    images_df = get_reviewed_images_df()
+    underrepresented_species_dfs = []
+    final_chunks = []
+
     if use_supplemental:
         images_supplemental = get_supplemental_images_df()
-        all_categories = set(images_df[MORPHOS_NAME].unique()).union(set(images_supplemental[MORPHOS_NAME].unique()))
+        all_categories = sorted(
+            set(images_df[MORPHOS_NAME].dropna().unique())
+            | set(images_supplemental[MORPHOS_NAME].dropna().unique())
+        )
     else:
-        all_categories = set(images_df[MORPHOS_NAME].unique())
-    final_chunks = []
+        all_categories = sorted(images_df[MORPHOS_NAME].dropna().unique())
 
     for category in all_categories:
         existing_rows = images_df[images_df[MORPHOS_NAME] == category]
-        current_count = len(existing_rows)
+        needed = max_imgs_perclass - len(existing_rows)
 
-        # Calculate how many more we need to reach our dynamic maximum
-        needed = max_imgs_perclass - current_count
         if needed > 0 and use_supplemental:
-            # Filter images_supplemental for this specific category
             available_pool = images_supplemental[images_supplemental[MORPHOS_NAME] == category]
-            # Take up to the 'needed' amount (handles cases where there aren't enough records)
             sampled_rows = available_pool.head(needed)
-            # Merge the original rows and the top-up rows together
             combined_category_df = pd.concat([existing_rows, sampled_rows], ignore_index=True)
         else:
-            # If images_df already has the maximum (or somehow more), cap it
             combined_category_df = existing_rows.head(max_imgs_perclass)
 
         if len(combined_category_df) >= minimum_images:
             final_chunks.append(combined_category_df)
         else:
-            # By doing nothing, categories with less than 20 total images are dropped
+            species = (
+                combined_category_df[SPECIES_COL]
+                .replace(r"^\s*$", pd.NA, regex=True)
+                .dropna()
+                .unique()
+            )
+            if len(species) == 1:
+                underrepresented_species_dfs.append(combined_category_df)
             print(f"Dropped category '{category}' because total count ({len(combined_category_df)}) was below {minimum_images}.")
 
-    # Combine everything together
-    if final_chunks:
-        final_df = pd.concat(final_chunks, ignore_index=True)
-    else:
-        final_df = pd.DataFrame(columns=images_df.columns)
+    final_df = pd.concat(final_chunks, ignore_index=True) if final_chunks else pd.DataFrame(columns=images_df.columns)
+    species_df = pd.concat(underrepresented_species_dfs, ignore_index=True) if underrepresented_species_dfs else pd.DataFrame(columns=images_df.columns)
+
+    genus_counts_in_final = (
+        final_df[GENUS_COL]
+        .replace(r"^\s*$", pd.NA, regex=True)
+        .value_counts()
+        .to_dict()
+    )
+
+    genus_counts_in_underrep = (
+        species_df[GENUS_COL]
+        .replace(r"^\s*$", pd.NA, regex=True)
+        .value_counts()
+        .to_dict()
+    )
+
+    species_df[MORPHOS_NAME] = species_df[GENUS_COL]
+    genus_chunks = []
+    for genus, count in genus_counts_in_underrep.items():
+        filtered_df = species_df[species_df[GENUS_COL] == genus].copy()
+        if genus in genus_counts_in_final:
+            needed_to_fill = max_imgs_perclass - genus_counts_in_final[genus]
+            if needed_to_fill > 0:
+                genus_chunks.append(filtered_df.head(needed_to_fill))
+        elif count >= minimum_images:
+            genus_chunks.append(filtered_df.head(max_imgs_perclass))
+    if genus_chunks:
+        final_df = pd.concat([final_df, *genus_chunks], ignore_index=True)
 
     return final_df
 
