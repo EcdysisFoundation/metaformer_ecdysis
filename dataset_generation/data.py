@@ -35,7 +35,7 @@ def get_supplemental_images_df():
     return extra_df.reindex(columns=DF_COLS)
 
 
-def get_dataset(minimum_images, max_imgs_perclass=200, use_supplemental=False):
+def get_dataset(minimum_images, max_imgs_perclass=200, use_supplemental=True):
     if max_imgs_perclass < minimum_images:
         raise ValueError(
             f"max_imgs_perclass ({max_imgs_perclass}) cannot be less than minimum_images ({minimum_images})."
@@ -75,7 +75,6 @@ def get_dataset(minimum_images, max_imgs_perclass=200, use_supplemental=False):
             )
             if len(species) == 1:
                 underrepresented_species_dfs.append(combined_category_df)
-            print(f"Dropped category '{category}' because total count ({len(combined_category_df)}) was below {minimum_images}.")
 
     final_df = pd.concat(final_chunks, ignore_index=True) if final_chunks else pd.DataFrame(columns=images_df.columns)
     species_df = pd.concat(underrepresented_species_dfs, ignore_index=True) if underrepresented_species_dfs else pd.DataFrame(columns=images_df.columns)
