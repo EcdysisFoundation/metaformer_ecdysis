@@ -29,13 +29,13 @@ def get_supplemental_images_df():
     """
     Supplemental images to use if not enough in get_reviewed_images_df
     """
-    extra_df = pd.read_csv('dataset_generation/gbif_training_selections.csv')
+    extra_df = pd.read_csv('dataset_generation/gbif_training_selections_w_md5_deduped.csv')
     extra_df[MORPHOS_NAME] = extra_df['gbif_canonical_name']
     extra_df[MORPHOS_ID] = extra_df['morphos_id']
     return extra_df.reindex(columns=DF_COLS)
 
 
-def get_dataset(minimum_images, max_imgs_perclass=200, use_supplemental=True):
+def get_dataset(minimum_images=20, max_imgs_perclass=200, use_supplemental=True):
     if max_imgs_perclass < minimum_images:
         raise ValueError(
             f"max_imgs_perclass ({max_imgs_perclass}) cannot be less than minimum_images ({minimum_images})."

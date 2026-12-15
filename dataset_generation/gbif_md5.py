@@ -31,6 +31,13 @@ def dedupe():
     img_df.to_csv('gbif_training_selections_w_md5_deduped.csv', index=False)
 
 
+def rename_recs():
+    img_df = pd.read_csv('gbif_training_selections_w_md5_deduped.csv')
+    img_df['specimen__classification__name'] = img_df['gbif_canonical_name']
+    img_df.to_csv('gbif_training_selections_w_md5_deduped.csv')
+
+
 if __name__ == '__main__':
     # run_images()
-    dedupe()
+    # dedupe()
+    rename_recs()
