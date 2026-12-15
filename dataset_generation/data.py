@@ -106,6 +106,11 @@ def get_dataset(minimum_images=20, max_imgs_perclass=200, use_supplemental=True)
     if genus_chunks:
         final_df = pd.concat([final_df, *genus_chunks], ignore_index=True)
 
+    if not final_df.empty:
+        valid_classes = final_df[MORPHOS_NAME].value_counts()
+        valid_classes = valid_classes[valid_classes >= minimum_images].index
+        final_df = final_df[final_df[MORPHOS_NAME].isin(valid_classes)].reset_index(drop=True)
+
     return final_df
 
 
