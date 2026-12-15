@@ -11,5 +11,4 @@ THIS_VERSION=$3
 mkdir -p "${OUTPUT_DIR}/${DATASET}/${THIS_VERSION}"
 
 cp "datasets/${DATASET}/dataset_report.csv" "${OUTPUT_DIR}/${DATASET}/${THIS_VERSION}/dataset_report.csv"
-cp "datasets/${DATASET}/morphospecies_map.csv" "${OUTPUT_DIR}/${DATASET}/${THIS_VERSION}/morphospecies_map.csv"
 cp "dataset_generation/training_selections.csv" "${OUTPUT_DIR}/${DATASET}/${THIS_VERSION}/training_selections.csv"

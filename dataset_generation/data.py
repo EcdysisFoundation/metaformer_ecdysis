@@ -5,7 +5,6 @@ MORPHOS_NAME = 'specimen__classification__name'
 IMAGE_FIELD = 'image'
 MD5_HASH = 'md5_hash'
 DATASET_DIR = 'datasets'
-MORPHOSPECIES_MAP = 'morphospecies_map.csv'
 SPECIES_COL = 'specimen__classification__gbif_species'
 GENUS_COL = 'specimen__classification__gbif_genus'
 
@@ -112,15 +111,3 @@ def get_dataset(minimum_images=20, max_imgs_perclass=200, use_supplemental=True)
         final_df = final_df[final_df[MORPHOS_NAME].isin(valid_classes)].reset_index(drop=True)
 
     return final_df
-
-
-def set_morphospecies_map_index(morphospecies_map):
-    morphospecies_map[MORPHOS_ID] = morphospecies_map[MORPHOS_ID].astype('str')
-    morphospecies_map.reset_index(drop=True)
-    morphospecies_map = morphospecies_map.set_index(MORPHOS_ID)
-    return morphospecies_map
-
-
-def get_morphospecies_map(images_df):
-    morphospecies_map = images_df[[MORPHOS_ID, MORPHOS_NAME]].drop_duplicates()
-    return set_morphospecies_map_index(morphospecies_map)

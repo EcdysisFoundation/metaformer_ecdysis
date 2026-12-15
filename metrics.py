@@ -19,7 +19,6 @@ from datetime import datetime
 from dataset_generation.data import MORPHOS_NAME
 
 
-
 def get_model_metrics(config: CfgNode):
     """
     Get metric collection for model training and evaluation

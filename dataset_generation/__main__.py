@@ -4,9 +4,8 @@ import os
 from pathlib import Path
 
 from .data import (
-    get_dataset, get_morphospecies_map,
+    get_dataset,
     DATASET_DIR, MORPHOS_NAME,
-    MORPHOSPECIES_MAP,
     IMAGE_FIELD
 )
 from .split import split_from_df, generate_split_class_report
@@ -101,10 +100,7 @@ def main():
     meta_file = dataset_dir/'metadata.csv'
     images.to_csv(meta_file, index=False)
 
-    morphospecies_map = get_morphospecies_map(images)
-    morphospecies_map.to_csv(dataset_dir / MORPHOSPECIES_MAP)
-
-    report_count_df = generate_split_class_report(splits, morphospecies_map)
+    report_count_df = generate_split_class_report(splits)
     report_count_df.to_csv(dataset_dir / 'dataset_report.csv', index=False)
 
 

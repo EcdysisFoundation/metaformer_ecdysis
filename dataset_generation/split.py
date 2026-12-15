@@ -227,7 +227,7 @@ def get_count_per_class_split(splits: Dict[str, Dict[str, List[str]]]) -> pd.Dat
     return pd.DataFrame(counts)
 
 
-def generate_split_class_report(splits, morphospecies_map: pd.DataFrame):
+def generate_split_class_report(splits):
     """
     Return the dataset sample count report
     Merges the split count with the morpho-species name
@@ -239,10 +239,7 @@ def generate_split_class_report(splits, morphospecies_map: pd.DataFrame):
         pd.DataFrame: A dataframe including  morpho-species name and the count of samples in each split (test, train, val)
     """
     counts_df = get_count_per_class_split(splits)
-
-    counts_df = counts_df.merge(morphospecies_map, left_on=MORPHOS_NAME, right_index=True, how='left')
     counts_df["total_samples"] = counts_df["train"] + counts_df["val"] + counts_df["test"]
-
     return counts_df.sort_values(by=MORPHOS_NAME)
 
 
@@ -268,7 +265,6 @@ def split_from_df(df: pd.DataFrame, train_size: float, output: Path, use_symlink
     df.dropna(subset=[MORPHOS_NAME], inplace=True)
     df['class_name'] = df[MORPHOS_NAME]
 
-    # When using morphospecies class name here is actually the id of the class, converted to str, not the name
     images = dict(df.groupby('class_name')[IMAGE_FIELD].apply(list))
 
     splits = {}
