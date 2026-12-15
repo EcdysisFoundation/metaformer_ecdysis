@@ -17,7 +17,7 @@ from yacs.config import CfgNode
 from datetime import datetime
 
 from dataset_generation.data import (
-    set_morphospecies_map_index, DATASET_DIR, MORPHOSPECIES_MAP, MORPHOS_ID
+    set_morphospecies_map_index, MORPHOSPECIES_MAP, MORPHOS_NAME
 )
 
 
@@ -109,11 +109,11 @@ def get_stats(
         dataset_report_ = 'dataset_report_'
         dataset_report_path = output/'dataset_report.csv'
         dataset_report_df = pd.read_csv(dataset_report_path) if dataset_report_path.exists() else None
-        dataset_report_df[MORPHOS_ID] = dataset_report_df[MORPHOS_ID].astype('str')
+        dataset_report_df[MORPHOS_NAME] = dataset_report_df[MORPHOS_NAME].astype('str')
         print('dataset_report_df: ' + str(len(dataset_report_df)))
         logging.info(f"Length of dataset_report: {len(dataset_report_df)}, stats: {len(stats)}")
         dataset_report_df = dataset_report_df.add_prefix(dataset_report_)
-        dataset_report_morphos_id = dataset_report_ + MORPHOS_ID
+        dataset_report_morphos_id = dataset_report_ + MORPHOS_NAME
         dataset_report_df = dataset_report_df.set_index(dataset_report_morphos_id)
         stats = stats.merge(dataset_report_df, how='left', left_index=True, right_index=True)
         v = dataset_report_ + stats_csv
