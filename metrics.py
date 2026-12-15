@@ -16,9 +16,8 @@ from yacs.config import CfgNode
 
 from datetime import datetime
 
-from dataset_generation.data import (
-    set_morphospecies_map_index, MORPHOSPECIES_MAP, MORPHOS_NAME
-)
+from dataset_generation.data import MORPHOS_NAME
+
 
 
 def get_model_metrics(config: CfgNode):
@@ -100,10 +99,7 @@ def get_stats(
     stats = pd.DataFrame(data=stats_data, index=class_names).fillna(0)  # fill NaNs with 0 in case tp + fp = 0
 
     if save_csv:
-        morphospecies_map = pd.read_csv(f"{data_path}/{MORPHOSPECIES_MAP}")
-        morphospecies_map = set_morphospecies_map_index(morphospecies_map)
         stats['model_name'] = version
-        stats = stats.merge(morphospecies_map, how='left', left_index=True, right_index=True)
         stats_csv = 'stats.csv'
         stats.to_csv(output / stats_csv)
         dataset_report_ = 'dataset_report_'
