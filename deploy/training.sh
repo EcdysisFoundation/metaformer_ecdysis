@@ -24,7 +24,7 @@ echo "Found ${GPU_COUNT} GPU(s)"
 # Copy dataset report from dataset to model folder
 . ./deploy/copy_reports.sh "${DATASET_NAME}" "${OUTPUT_DIR}" "${THIS_VERSION}"
 
-# Run training starting from last best checkpoint
+# Run training
 /home/ecdysis/miniconda3/envs/pytorch/bin/torchrun --nproc_per_node ${GPU_COUNT} main.py --cfg configs/ecdysis.yaml \
  --data-path "datasets/${DATASET_NAME}/" --tag "$1" --version "$THIS_VERSION"
 wait

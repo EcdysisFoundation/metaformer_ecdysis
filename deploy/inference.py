@@ -148,13 +148,6 @@ class MetaformerInferencer:
         return predictions
 
 
-def load_mapping(map_file: Path):
-    with open(map_file) as f:
-        next(f)  # Skip header, note expected order
-        mapping = {morphospecies_id: morphospecies_name for morphospecies_id, morphospecies_name in csv.reader(f)}
-        return mapping
-
-
 def _get_args() -> argparse.Namespace:
 
     parser = argparse.ArgumentParser(description='Metaformer inference script')
@@ -179,15 +172,13 @@ def _main():
     inferencer.build(config, checkpoint, output_function='softmax')
     image = Image.open(args.image_path)
 
-    mapping = load_mapping(Path('morphospecies_map.csv'))
     predictions = inferencer(image)
 
     prediction_index = predictions.argmax().item()
     prediction_class = inferencer.class_names[prediction_index]
-    prediction_taxon = mapping.get(prediction_class, 0)
 
     logger.info(f'\n\tPrediction:\n\tIndex: {prediction_index} | Class: {prediction_class} |'
-                f' Taxon: {prediction_taxon} | Probability: {predictions.max().item():.4f}')
+                f' Taxon: {prediction_class} | Probability: {predictions.max().item():.4f}')
 
 
 if __name__ == '__main__':

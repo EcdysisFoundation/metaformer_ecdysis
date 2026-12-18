@@ -8,7 +8,7 @@ import pandas as pd
 from sklearn.model_selection import train_test_split
 
 from .utils import save_yaml_file
-from .data import MORPHOS_ID, MORPHOS_NAME, IMAGE_FIELD
+from .data import MORPHOS_NAME, IMAGE_FIELD
 from . import LOGGING_LEVEL, SEED
 
 from tqdm import tqdm
@@ -223,11 +223,11 @@ def get_count_per_class_split(splits: Dict[str, Dict[str, List[str]]]) -> pd.Dat
 
     for class_id, split in splits.items():
         # id, train, test, val
-        counts.append({MORPHOS_ID: class_id, **{split_name: len(image_paths) for split_name, image_paths in split.items()}})
+        counts.append({MORPHOS_NAME: class_id, **{split_name: len(image_paths) for split_name, image_paths in split.items()}})
     return pd.DataFrame(counts)
 
 
-def generate_split_class_report(splits, morphospecies_map: pd.DataFrame):
+def generate_split_class_report(splits):
     """
     Return the dataset sample count report
     Merges the split count with the morpho-species name
@@ -239,10 +239,7 @@ def generate_split_class_report(splits, morphospecies_map: pd.DataFrame):
         pd.DataFrame: A dataframe including  morpho-species name and the count of samples in each split (test, train, val)
     """
     counts_df = get_count_per_class_split(splits)
-
-    counts_df = counts_df.merge(morphospecies_map, left_on=MORPHOS_ID, right_index=True, how='left')
     counts_df["total_samples"] = counts_df["train"] + counts_df["val"] + counts_df["test"]
-
     return counts_df.sort_values(by=MORPHOS_NAME)
 
 
@@ -265,10 +262,9 @@ def split_from_df(df: pd.DataFrame, train_size: float, output: Path, use_symlink
     df = df.copy()
 
     df.replace('', np.nan, inplace=True)  # Handle empty strings
-    df.dropna(subset=[MORPHOS_ID], inplace=True)
-    df['class_name'] = df[MORPHOS_ID]
+    df.dropna(subset=[MORPHOS_NAME], inplace=True)
+    df['class_name'] = df[MORPHOS_NAME]
 
-    # When using morphospecies class name here is actually the id of the class, converted to str, not the name
     images = dict(df.groupby('class_name')[IMAGE_FIELD].apply(list))
 
     splits = {}
