@@ -7,6 +7,7 @@ MD5_HASH = 'md5_hash'
 DATASET_DIR = 'datasets'
 SPECIES_COL = 'specimen__classification__gbif_species'
 GENUS_COL = 'specimen__classification__gbif_genus'
+RANK_COL = 'specimen__classification__gbif_rank'
 
 DF_COLS = [
     MORPHOS_NAME,
@@ -15,7 +16,8 @@ DF_COLS = [
     IMAGE_FIELD,
     MD5_HASH,
     SPECIES_COL,
-    GENUS_COL
+    GENUS_COL,
+    RANK_COL
 ]
 
 
@@ -79,7 +81,7 @@ def get_dataset(minimum_images=20, max_imgs_perclass=200, use_supplemental=True)
     species_df = pd.concat(underrepresented_species_dfs, ignore_index=True) if underrepresented_species_dfs else pd.DataFrame(columns=images_df.columns)
 
     genus_counts_in_final = (
-        final_df[GENUS_COL]
+        final_df.loc[final_df[RANK_COL] == "GENUS", GENUS_COL]
         .replace(r"^\s*$", pd.NA, regex=True)
         .value_counts()
         .to_dict()
