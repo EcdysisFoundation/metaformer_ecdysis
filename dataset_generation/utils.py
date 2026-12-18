@@ -27,45 +27,56 @@ def save_yaml_file(data: dict, output_dir: Path, name: str):
         yaml.dump(data, f)
 
 
-def drop_identical_images(data: pd.DataFrame):
+def drop_identical_images(data: pd.DataFrame) -> pd.DataFrame:
     """
-    Uses the md5 hash of the image to remove duplicates
-    Args:
-        data: DataFrame containing the image paths in the IMAGE_FIELD column
-
-    Returns: DataFrame with duplicates removed and a new column 'hash' containing the md5 hash of the image
-
+    Uses the MD5 hash of the image to remove duplicates, reusing existing
+    hashes in `data[MD5_HASH]` and `.cache/hashes.csv` before computing new ones.
     """
     cache_path = Path('.cache/hashes.csv')
+    data = data.copy()
 
-    # 1. Load hashes
+    # Ensure MD5_HASH column exists and treat empty/whitespace strings as missing
+    if MD5_HASH not in data.columns:
+        data[MD5_HASH] = pd.NA
+    else:
+        data[MD5_HASH] = data[MD5_HASH].replace(r'^\s*$', pd.NA, regex=True)
+
+    # 1. Load existing cache if present
     if cache_path.is_file():
         logger.info('Loading hashes from cache')
-        cache_df = pd.read_csv(cache_path).drop_duplicates(subset=[IMAGE_FIELD])
+        cache_df = (
+            pd.read_csv(cache_path, dtype={IMAGE_FIELD: 'string', MD5_HASH: 'string'})
+            .dropna(subset=[IMAGE_FIELD, MD5_HASH])
+            .drop_duplicates(subset=[IMAGE_FIELD], keep='last')
+        )
         cache_map = cache_df.set_index(IMAGE_FIELD)[MD5_HASH]
     else:
-        cache_map = pd.Series(dtype=str)
+        cache_df = pd.DataFrame(columns=[IMAGE_FIELD, MD5_HASH])
+        cache_map = pd.Series(dtype='string')
 
-    # 2. Map existing hashes to our current data
-    data[MD5_HASH] = data[IMAGE_FIELD].map(cache_map)
+    # 2. Fill only missing hashes from cache (preserves hashes already in `data`)
+    data[MD5_HASH] = data[MD5_HASH].fillna(data[IMAGE_FIELD].map(cache_map))
 
-    # 3. Only process images that are still null
-    null_mask = data[MD5_HASH].isnull()
-    num_to_check = null_mask.sum()
+    # 3. Compute hashes only for rows still missing an MD5
+    missing_mask = data[MD5_HASH].isna() | (data[MD5_HASH].astype(str).str.strip() == '')
+    num_to_check = int(missing_mask.sum())
 
     if num_to_check > 0:
         logger.info(f'Calculating hashes for {num_to_check} new images')
-        # 1. Identify missing values (handles NaN, None, and empty strings)
-        missing_mask = data[MD5_HASH].isna() | (data[MD5_HASH].astype(str).str.strip() == '')
-        # 2. Compute the MD5 hash ONLY for rows where md5_hash is missing
-        data.loc[missing_mask, MD5_HASH] = data.loc[missing_mask, IMAGE_FIELD].apply(get_pixel_md5)
-        # 4. Update the persistent cache with ONLY unique new entries
-        # We combine the old cache with new results and drop duplicates
-        new_hashes = data[[IMAGE_FIELD, MD5_HASH]].dropna()
-        updated_cache = pd.concat([cache_df if cache_path.is_file() else None, new_hashes])
-        updated_cache.drop_duplicates(subset=[IMAGE_FIELD]).to_csv(cache_path, index=False)
+        data.loc[missing_mask, MD5_HASH] = (
+            data.loc[missing_mask, IMAGE_FIELD].apply(get_pixel_md5)
+        )
 
-    # 5. Drop duplicates from the current session based on the hash
+        # 4. Update persistent cache
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        new_hashes = data.loc[missing_mask, [IMAGE_FIELD, MD5_HASH]].dropna(subset=[IMAGE_FIELD, MD5_HASH])
+        updated_cache = (
+            pd.concat([cache_df, new_hashes], ignore_index=True)
+            .drop_duplicates(subset=[IMAGE_FIELD], keep='last')
+        )
+        updated_cache.to_csv(cache_path, index=False)
+
+    # 5. Drop duplicates based on MD5 hash
     num_starting = len(data)
     output = data.drop_duplicates(subset=[MD5_HASH])
 
