@@ -19,23 +19,24 @@ from datetime import datetime
 from dataset_generation.data import MORPHOS_NAME
 
 
-def get_model_metrics(config: CfgNode):
-    """
-    Get metric collection for model training and evaluation
-    Args:
-        config: Model's configuration file
-
-    Returns: torchmetrics collection
-    """
-    metrics = [MulticlassAccuracy(num_classes=config.MODEL.NUM_CLASSES, average='micro'),
-               MulticlassPrecision(num_classes=config.MODEL.NUM_CLASSES, average='macro'),
-               MulticlassRecall(num_classes=config.MODEL.NUM_CLASSES, average='macro'),
-               MulticlassF1Score(num_classes=config.MODEL.NUM_CLASSES, average='macro')]
-
+def get_model_metrics(config: CfgNode) -> MetricCollection:
+    num_classes = config.MODEL.NUM_CLASSES
+    metrics = [
+        MulticlassAccuracy(num_classes=num_classes, average="micro"),
+        MulticlassPrecision(num_classes=num_classes, average="macro"),
+        MulticlassRecall(num_classes=num_classes, average="macro"),
+        MulticlassF1Score(num_classes=num_classes, average="macro"),
+    ]
     if config.EVAL_MODE:
-        metrics.append(MulticlassStatScores(num_classes=config.MODEL.NUM_CLASSES, average='macro'))
-
+        metrics.append(MulticlassStatScores(num_classes=num_classes, average="none"))
     return MetricCollection(metrics)
+
+
+def _safe_div(num: np.ndarray, den: np.ndarray) -> np.ndarray:
+    out = np.zeros(num.shape, dtype=np.float64)
+    mask = den != 0
+    out[mask] = num[mask] / den[mask]
+    return out
 
 
 def _get_stats_from_metrics(metrics: MetricCollection, total_column_name: str) -> dict:
@@ -56,9 +57,9 @@ def _get_stats_from_metrics(metrics: MetricCollection, total_column_name: str) -
                 'FP': fp,
                 'TN': tn,
                 'FN': fn,
-                'Precision': tp / (tp + fp),
-                'Recall': tp / (tp + fn),
-                'F1': 2 * tp / (2 * tp + fp + fn),
+                'Precision': _safe_div(tp, (tp + fp)),
+                'Recall': _safe_div(tp, (tp + fn)),
+                'F1': 2 * _safe_div(tp, (2 * tp + fp + fn)),
                 total_column_name: tp + fn
             }
     else:
@@ -82,7 +83,6 @@ def get_stats(
         class_names: List[str],
         output: Path,
         version: str,
-        data_path: str,
         save_csv: bool = True):
     """
     Get and save per class statistics
@@ -96,23 +96,26 @@ def get_stats(
     """
     stats_data = _get_stats_from_metrics(metrics, 'Total_samples')
     stats = pd.DataFrame(data=stats_data, index=class_names).fillna(0)  # fill NaNs with 0 in case tp + fp = 0
+    stats.index.name = MORPHOS_NAME
 
     if save_csv:
         stats['model_name'] = version
         stats_csv = 'stats.csv'
         stats.to_csv(output / stats_csv)
-        dataset_report_ = 'dataset_report_'
         dataset_report_path = output/'dataset_report.csv'
-        dataset_report_df = pd.read_csv(dataset_report_path) if dataset_report_path.exists() else None
-        dataset_report_df[MORPHOS_NAME] = dataset_report_df[MORPHOS_NAME].astype('str')
-        print('dataset_report_df: ' + str(len(dataset_report_df)))
-        logging.info(f"Length of dataset_report: {len(dataset_report_df)}, stats: {len(stats)}")
-        dataset_report_df = dataset_report_df.add_prefix(dataset_report_)
-        dataset_report_morphos_id = dataset_report_ + MORPHOS_NAME
-        dataset_report_df = dataset_report_df.set_index(dataset_report_morphos_id)
-        stats = stats.merge(dataset_report_df, how='left', left_index=True, right_index=True)
-        v = dataset_report_ + stats_csv
-        stats.to_csv(output / v)
+
+        if dataset_report_path.exists():
+            dataset_report_df = pd.read_csv(dataset_report_path)
+            dataset_report_df[MORPHOS_NAME] = dataset_report_df[MORPHOS_NAME].astype(str)
+            logging.info("Length of dataset_report: %d, stats: %d", len(dataset_report_df), len(stats))
+            prefix = "dataset_report_"
+            dataset_report_df = dataset_report_df.add_prefix(prefix).set_index(prefix + MORPHOS_NAME)
+            stats = stats.merge(dataset_report_df, how="left", left_index=True, right_index=True)
+            stats.to_csv(output / f"{prefix}stats.csv")
+        else:
+            logging.warning("dataset_report.csv not found at %s; skipping merge.", dataset_report_path)
+            stats.to_csv(output / "stats.csv")
+
     return stats
 
 
