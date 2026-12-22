@@ -353,50 +353,60 @@ def validate(config, data_loader, model, epoch, mask_meta=False, tb_logger=None)
     return acc1_meter.avg, acc5_meter.avg, loss_meter.avg
 
 
+def _is_main_process() -> bool:
+    return (not dist.is_initialized()) or (dist.get_rank() == 0)
+
+
 @torch.no_grad()
 def test(config, data_loader, model):
     model.eval()
-    metrics = get_model_metrics(config)
-    metrics = metrics.to(torch.device(int(os.environ["LOCAL_RANK"])))
+    local_rank = int(os.environ.get("LOCAL_RANK", 0))
+    device = torch.device(f"cuda:{local_rank}")
+
+    metrics = get_model_metrics(config).to(device)
 
     for idx, data in enumerate(data_loader):
         if config.DATA.ADD_META:
             images, target, meta = data
-            meta = [m.to(dtype=torch.bfloat16) for m in meta]
-            meta = torch.stack(meta, dim=0)
-            meta = meta.cuda(non_blocking=True)
+            meta = torch.stack([m.to(dtype=torch.bfloat16) for m in meta], dim=0).to(device, non_blocking=True)
         else:
             images, target = data
             meta = None
 
-        images = images.cuda(non_blocking=True)
-        target = target.cuda(non_blocking=True)
+        images = images.to(device, non_blocking=True)
+        target = target.to(device, non_blocking=True)
 
-        with torch.autocast(device_type='cuda', dtype=torch.bfloat16):
-            if config.DATA.ADD_META:
-                output = model(images, meta)
-            else:
-                output = model(images)
+        with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+            output = model(images, meta) if config.DATA.ADD_META else model(images)
 
-            metrics.update(output, target)
+        metrics.update(output, target)
 
     epoch_metric = metrics.compute()
 
-    display = 3
-    logger.info(f"First class entries are:\n{list(config.DATA.CLASS_NAMES)[:display]}")
-    stats = get_stats(
-        metrics,
-        list(config.DATA.CLASS_NAMES),
-        Path(config.OUTPUT),
-        config.VERSION,
-        save_csv=True)
-    print('stats' + str(len(stats)))
-    log_metrics(logger, epoch_metric, 'test')
-    logger.info(f"Statistics per class:\n{stats}")
-    dump_summary(epoch_metric, config, dump=True)
+    if dist.is_initialized():
+        dist.barrier()
+
+    if _is_main_process():
+        display = 3
+        logger.info(f"First class entries are:\n{list(config.DATA.CLASS_NAMES)[:display]}")
+        stats = get_stats(
+            metrics,
+            list(config.DATA.CLASS_NAMES),
+            Path(config.OUTPUT),
+            config.VERSION,
+            save_csv=True,
+        )
+        logger.info(f"stats length: {len(stats)}")
+        log_metrics(logger, epoch_metric, "test")
+        logger.info(f"Statistics per class:\n{stats}")
+        dump_summary(epoch_metric, config, dump=True)
+    else:
+        dump_summary(epoch_metric, config, dump=False)
+
+    if dist.is_initialized():
+        dist.barrier()
 
     metrics.reset()
-    return
 
 
 @torch.no_grad()
