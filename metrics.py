@@ -96,6 +96,7 @@ def get_stats(
     """
     stats_data = _get_stats_from_metrics(metrics, 'Total_samples')
     stats = pd.DataFrame(data=stats_data, index=class_names).fillna(0)  # fill NaNs with 0 in case tp + fp = 0
+    stats.index.name = MORPHOS_NAME
 
     if save_csv:
         stats['model_name'] = version
